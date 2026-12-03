@@ -23,3 +23,21 @@ single shared refresh request renews it after a 401 response.
 The API users must belong to the Django groups `cliente` or `encargado`.
 Production deployments should set `VITE_API_URL` to the API base URL and
 configure the hosting server to serve the frontend and API appropriately.
+
+## Client workspace
+
+The `/cliente` area loads the paginated product and category catalogs, with
+search and availability/category filters. Clients can build a cart of up to 10
+units, schedule pickup from 08:00 to 18:00 UTC at least 20 minutes ahead, review
+their orders, and cancel orders that are still pending.
+
+## Manager workspace
+
+The `/encargado` area provides product create, edit, and delete actions, showing
+API validation messages beside the corresponding fields. Its daily order panel
+shows pickups scheduled for the current UTC date and advances orders through
+preparation, ready, and delivered states.
+
+Both areas use the existing Django endpoints under `/api/`, including
+`products/`, `categories/`, and `pedidos/`; product and order lists follow all
+pages returned by DRF pagination.

@@ -20,3 +20,7 @@ comentario: la ia creó los datos de prueba sin asignar contraseñas cifradas a 
 sexto prompt
 [IA] Configura la aplicación React con Vite para la autenticación: pantalla de login con manejo de errores, interceptores para inyectar y renovar el token JWT automáticamente, y rutas protegidas con validación de rol (cliente y encargado).
 comentario: la ia configuró la redirección del login sin evaluar la expiración del token, y lo corregí añadiendo un interceptor en Axios para atrapar el error 401 y redirigir al login automáticamente.
+
+séptimo prompt
+[IA] Implementa las interfaces en React para el Cliente (catálogo con buscador, filtros, precios formateados, carrito de compras, historial y cancelación de pedidos) y para el Encargado (CRUD de productos con visualización de errores por campo de la API y panel de control para avanzar el estado de los pedidos del día).
+comentario: la ia no formateó correctamente los precios en pesos chilenos con separador de miles en el componente del carrito, y lo corregí aplicando la función toLocaleString('es-CL').

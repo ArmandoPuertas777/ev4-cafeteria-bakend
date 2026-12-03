@@ -1,7 +1,8 @@
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth.js'
+import '../workspaces.css'
 
-export function RoleDashboard({ title, role }) {
+export function RoleDashboard({ title, role, children }) {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
 
@@ -21,14 +22,19 @@ export function RoleDashboard({ title, role }) {
           Cerrar sesión
         </button>
       </header>
-      <section className="dashboard-card">
-        <p className="eyebrow">Sesión iniciada</p>
-        <h1>{title}</h1>
-        <p>
-          Hola, <strong>{user.username}</strong>. Tu rol es{' '}
-          <span className="role-pill">{role}</span>.
-        </p>
-      </section>
+      <div className="dashboard-main">
+        <section className="dashboard-card dashboard-welcome">
+          <div>
+            <p className="eyebrow">Sesión iniciada</p>
+            <h1>{title}</h1>
+          </div>
+          <p>
+            Hola, <strong>{user.username}</strong>. Tu rol es{' '}
+            <span className="role-pill">{role}</span>.
+          </p>
+        </section>
+        {children}
+      </div>
     </main>
   )
 }

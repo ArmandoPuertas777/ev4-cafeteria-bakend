@@ -9,6 +9,8 @@ import { AuthProvider } from './auth/AuthProvider.jsx'
 import { useAuth } from './auth/useAuth.js'
 import { getRoleHomePath, ROLE } from './auth/roles.js'
 import { ProtectedRoute } from './components/ProtectedRoute.jsx'
+import { ClientWorkspace } from './pages/ClientWorkspace.jsx'
+import { ManagerWorkspace } from './pages/ManagerWorkspace.jsx'
 import { LoginPage } from './pages/LoginPage.jsx'
 import { RoleDashboard } from './pages/RoleDashboard.jsx'
 import './App.css'
@@ -57,13 +59,21 @@ function AppRoutes() {
       <Route element={<ProtectedRoute allowedRoles={[ROLE.CLIENT]} />}>
         <Route
           path="/cliente"
-          element={<RoleDashboard title="Espacio de cliente" role={ROLE.CLIENT} />}
+          element={(
+            <RoleDashboard title="Espacio de cliente" role={ROLE.CLIENT}>
+              <ClientWorkspace />
+            </RoleDashboard>
+          )}
         />
       </Route>
       <Route element={<ProtectedRoute allowedRoles={[ROLE.MANAGER]} />}>
         <Route
           path="/encargado"
-          element={<RoleDashboard title="Panel de encargado" role={ROLE.MANAGER} />}
+          element={(
+            <RoleDashboard title="Panel de encargado" role={ROLE.MANAGER}>
+              <ManagerWorkspace />
+            </RoleDashboard>
+          )}
         />
       </Route>
       <Route path="/" element={<HomeRedirect />} />
