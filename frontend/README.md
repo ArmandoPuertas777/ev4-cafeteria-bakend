@@ -21,8 +21,9 @@ are kept in `sessionStorage`; API requests include the access token, and a
 single shared refresh request renews it after a 401 response.
 
 The API users must belong to the Django groups `cliente` or `encargado`.
-Production deployments should set `VITE_API_URL` to the API base URL and
-configure the hosting server to serve the frontend and API appropriately.
+For a separate production API host, set `VITE_API_ORIGIN` to its origin; the
+frontend appends `/api`. `VITE_API_URL` remains available for an explicit API
+base path, and the Render Blueprint configures the origin automatically.
 
 ## Client workspace
 

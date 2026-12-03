@@ -1,0 +1,62 @@
+databases:
+  - name: fiores-db
+    databaseName: fiores
+    user: fiores
+    region: oregon
+    plan: 0.1c-256mb
+
+services:
+  - type: web
+    name: fiores-api
+    runtime: python
+    rootDir: cafeteria
+    region: oregon
+    plan: 0.5c-512mb
+    buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput
+    preDeployCommand: python manage.py migrate --noinput
+    startCommand: "gunicorn cafeteria.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --timeout 120"
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.14
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DJANGO_DEBUG
+        value: "False"
+      - key: DJANGO_ALLOWED_HOSTS
+        value: localhost,127.0.0.1
+      - key: DATABASE_URL
+        fromDatabase:
+          name: fiores-db
+          property: connectionString
+      - key: CORS_ALLOWED_ORIGINS
+        value: https://fiores-web.onrender.com
+      - key: CSRF_TRUSTED_ORIGINS
+        value: https://fiores-web.onrender.com
+      - key: DJANGO_SECURE_SSL_REDIRECT
+        value: "True"
+      - key: DJANGO_HSTS_SECONDS
+        value: "31536000"
+
+  - type: web
+    name: fiores-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_ORIGIN
+        fromService:
+          type: web
+          name: fiores-api
+          envVarKey: RENDER_EXTERNAL_URL
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+      - path: /index.html
+        name: Cache-Control
+        value: no-cache

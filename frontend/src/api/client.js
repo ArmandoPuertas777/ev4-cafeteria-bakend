@@ -6,7 +6,10 @@ import {
   saveTokens,
 } from '../auth/tokenStorage.js'
 
-const baseURL = import.meta.env.VITE_API_URL || '/api'
+const apiOrigin = import.meta.env.VITE_API_ORIGIN?.replace(/\/+$/, '')
+const baseURL = apiOrigin
+  ? `${apiOrigin}/api`
+  : import.meta.env.VITE_API_URL || '/api'
 const api = axios.create({ baseURL })
 const refreshClient = axios.create({ baseURL })
 
