@@ -1,13 +1,15 @@
+from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth.models import Group, User
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.test import TestCase
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from .models import Category, Product
+from .models import Category, DetallePedido, Pedido, Product
 
 
 class ProductModelTests(TestCase):
@@ -121,6 +123,8 @@ class ApiTests(APITestCase):
         )
 
     def test_category_product_routes_paginate_and_validate(self):
+        encargado_group, _ = Group.objects.get_or_create(name='encargado')
+        self.user.groups.add(encargado_group)
         self.client.force_authenticate(user=self.user)
         category = Category.objects.create(name='Café')
         Category.objects.bulk_create(
@@ -162,3 +166,195 @@ class ApiTests(APITestCase):
                 )
                 self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
                 self.assertIn(field, response.data)
+
+
+class PedidoApiTests(APITestCase):
+    def setUp(self):
+        self.cliente_group, _ = Group.objects.get_or_create(name='cliente')
+        self.encargado_group, _ = Group.objects.get_or_create(name='encargado')
+        self.cliente = User.objects.create_user(
+            username='cliente1',
+            password='test-password',
+        )
+        self.cliente.groups.add(self.cliente_group)
+        self.otro_cliente = User.objects.create_user(
+            username='cliente2',
+            password='test-password',
+        )
+        self.otro_cliente.groups.add(self.cliente_group)
+        self.encargado = User.objects.create_user(
+            username='encargado1',
+            password='test-password',
+        )
+        self.encargado.groups.add(self.encargado_group)
+        self.category = Category.objects.create(name='Café')
+        self.product = Product.objects.create(
+            code='CAF-010',
+            name='Espresso',
+            price=Decimal('500.00'),
+            stock=20,
+            category=self.category,
+        )
+        self.otro_producto = Product.objects.create(
+            code='CAF-011',
+            name='Americano',
+            price=Decimal('600.00'),
+            stock=20,
+            category=self.category,
+        )
+
+    def fecha_retiro_valida(self):
+        manana = timezone.localtime(timezone.now()) + timedelta(days=1)
+        return manana.replace(
+            hour=9,
+            minute=0,
+            second=0,
+            microsecond=0,
+        ).isoformat()
+
+    def crear_pedido(self, cliente=None, detalles=None, fecha_retiro=None):
+        self.client.force_authenticate(user=cliente or self.cliente)
+        return self.client.post(
+            '/api/pedidos/',
+            {
+                'fecha_retiro': fecha_retiro or self.fecha_retiro_valida(),
+                'detalles': detalles
+                or [{'producto': self.product.pk, 'cantidad': 2}],
+            },
+            format='json',
+        )
+
+    def test_cliente_crea_ve_y_cancela_su_pedido_con_reposicion_de_stock(self):
+        response = self.crear_pedido()
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        pedido_id = response.data['id']
+        self.assertEqual(response.data['estado'], Pedido.Estado.PENDIENTE)
+        self.assertEqual(response.data['cliente'], self.cliente.pk)
+        self.assertEqual(response.data['total'], '1000.00')
+        self.assertEqual(self.product.stock - 2, Product.objects.get(pk=self.product.pk).stock)
+
+        detalle_response = self.client.get('/api/detalles-pedido/')
+        self.assertEqual(detalle_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(detalle_response.data['count'], 1)
+
+        self.client.force_authenticate(user=self.otro_cliente)
+        self.assertEqual(self.client.get('/api/pedidos/').data['count'], 0)
+        self.assertEqual(
+            self.client.get(f'/api/pedidos/{pedido_id}/').status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+        self.assertEqual(
+            self.client.post(
+                f'/api/pedidos/{pedido_id}/cancelar/'
+            ).status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+        self.assertEqual(self.client.get('/api/detalles-pedido/').data['count'], 0)
+
+        self.client.force_authenticate(user=self.cliente)
+        cancelar_response = self.client.post(f'/api/pedidos/{pedido_id}/cancelar/')
+        self.assertEqual(cancelar_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(cancelar_response.data['estado'], Pedido.Estado.CANCELADO)
+        self.assertEqual(Product.objects.get(pk=self.product.pk).stock, 20)
+        self.assertEqual(DetallePedido.objects.filter(pedido_id=pedido_id).count(), 1)
+
+    def test_encargado_avanza_estados_y_no_puede_cancelar_pedido_avanzado(self):
+        pedido_response = self.crear_pedido()
+        pedido_id = pedido_response.data['id']
+        self.client.force_authenticate(user=self.cliente)
+        forbidden = self.client.post(
+            f'/api/pedidos/{pedido_id}/avanzar-estado/'
+        )
+        self.assertEqual(forbidden.status_code, status.HTTP_403_FORBIDDEN)
+
+        self.client.force_authenticate(user=self.encargado)
+
+        for expected_state in (
+            Pedido.Estado.EN_PREPARACION,
+            Pedido.Estado.LISTO,
+            Pedido.Estado.ENTREGADO,
+        ):
+            response = self.client.post(
+                f'/api/pedidos/{pedido_id}/avanzar-estado/'
+            )
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            self.assertEqual(response.data['estado'], expected_state)
+
+        invalid_transition = self.client.post(
+            f'/api/pedidos/{pedido_id}/avanzar-estado/'
+        )
+        self.assertEqual(
+            invalid_transition.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        cancel_response = self.client.post(
+            f'/api/pedidos/{pedido_id}/cancelar/'
+        )
+        self.assertEqual(cancel_response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_cliente_puede_leer_catalogo_pero_no_modificarlo(self):
+        self.client.force_authenticate(user=self.cliente)
+
+        self.assertEqual(
+            self.client.get('/api/products/').status_code,
+            status.HTTP_200_OK,
+        )
+        response = self.client.patch(
+            f'/api/products/{self.product.pk}/',
+            {'stock': 100},
+            format='json',
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(Product.objects.get(pk=self.product.pk).stock, 20)
+
+    def test_pedido_rechaza_horario_anticipacion_cantidad_y_stock_invalidos(self):
+        fecha_base = timezone.localtime(timezone.now()) + timedelta(days=1)
+        horarios_invalidos = (
+            fecha_base.replace(hour=7, minute=59).isoformat(),
+            fecha_base.replace(hour=18, minute=1).isoformat(),
+            (timezone.now() + timedelta(minutes=10)).isoformat(),
+        )
+        for fecha_retiro in horarios_invalidos:
+            with self.subTest(fecha_retiro=fecha_retiro):
+                response = self.crear_pedido(fecha_retiro=fecha_retiro)
+                self.assertEqual(
+                    response.status_code,
+                    status.HTTP_400_BAD_REQUEST,
+                )
+                self.assertIn('fecha_retiro', response.data)
+
+        cantidades_invalidas = (
+            [
+                {'producto': self.product.pk, 'cantidad': 6},
+                {'producto': self.otro_producto.pk, 'cantidad': 5},
+            ],
+            [{'producto': self.product.pk, 'cantidad': 21}],
+        )
+        for detalles in cantidades_invalidas:
+            with self.subTest(detalles=detalles):
+                response = self.crear_pedido(detalles=detalles)
+                self.assertEqual(
+                    response.status_code,
+                    status.HTTP_400_BAD_REQUEST,
+                )
+                self.assertIn('detalles', response.data)
+
+        Product.objects.filter(pk=self.product.pk).update(is_available=False)
+        producto_no_disponible = self.crear_pedido()
+        self.assertEqual(
+            producto_no_disponible.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        Product.objects.filter(pk=self.product.pk).update(is_available=True)
+
+        Product.objects.filter(pk=self.product.pk).update(stock=1)
+        stock_insuficiente = self.crear_pedido()
+        self.assertEqual(
+            stock_insuficiente.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertIn('detalles', stock_insuficiente.data)
+        self.assertEqual(Pedido.objects.count(), 0)
+        self.assertEqual(Product.objects.get(pk=self.product.pk).stock, 1)
+        self.assertEqual(Product.objects.get(pk=self.otro_producto.pk).stock, 20)
