@@ -16,3 +16,7 @@ comentario: la ia calculó mal la validación de los 20 minutos de anticipación
 quinto prompt
 [IA] Crea un comando de administración en Django para cargar datos de prueba iniciales: 4 categorías, 20 productos (con algunos sin stock y no disponibles), 1 usuario encargado y 2 usuarios clientes.
 comentario: la ia creó los datos de prueba sin asignar contraseñas cifradas a los usuarios (usó .save() plano en lugar de set_password()), y lo corregí iterando y aplicando make_password para que los logins con JWT funcionen correctamente.
+
+sexto prompt
+[IA] Configura la aplicación React con Vite para la autenticación: pantalla de login con manejo de errores, interceptores para inyectar y renovar el token JWT automáticamente, y rutas protegidas con validación de rol (cliente y encargado).
+comentario: la ia configuró la redirección del login sin evaluar la expiración del token, y lo corregí añadiendo un interceptor en Axios para atrapar el error 401 y redirigir al login automáticamente.
