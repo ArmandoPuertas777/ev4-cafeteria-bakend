@@ -1,0 +1,4 @@
+primer prompt
+[IA] Configuración inicial del proyecto Django con la estructura base de Cafetería Fiores (backend/proyecto/cafeteria y cafeteria_app), incluyendo la configuración base en settings.py para el uso de variables de entorno, la preparación para Django REST Framework, y la organización limpia del directorio para comenzar con el desarrollo de la API.
+
+
