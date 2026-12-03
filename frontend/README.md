@@ -23,7 +23,10 @@ single shared refresh request renews it after a 401 response.
 The API users must belong to the Django groups `cliente` or `encargado`.
 For a separate production API host, set `VITE_API_ORIGIN` to its origin; the
 frontend appends `/api`. `VITE_API_URL` remains available for an explicit API
-base path, and the Render Blueprint configures the origin automatically.
+base path. The tracked `.env.production` provides the public Render API URL as
+a fallback, while the Render Blueprint injects `VITE_API_ORIGIN` dynamically;
+that value takes precedence. Do not put secrets in frontend environment files:
+Vite embeds their values in the public build.
 
 ## Client workspace
 

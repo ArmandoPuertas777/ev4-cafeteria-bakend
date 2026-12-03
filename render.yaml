@@ -12,8 +12,8 @@ services:
     rootDir: cafeteria
     region: oregon
     plan: 0.5c-512mb
-    buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput
-    preDeployCommand: python manage.py migrate --noinput
+    buildCommand: bash build.sh build
+    preDeployCommand: bash build.sh deploy
     startCommand: "gunicorn cafeteria.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --timeout 120"
     envVars:
       - key: PYTHON_VERSION
@@ -36,6 +36,12 @@ services:
         value: "True"
       - key: DJANGO_HSTS_SECONDS
         value: "31536000"
+      - key: CAFETERIA_SEED_ENCARGADO_PASSWORD
+        sync: false
+      - key: CAFETERIA_SEED_CLIENTE1_PASSWORD
+        sync: false
+      - key: CAFETERIA_SEED_CLIENTE2_PASSWORD
+        sync: false
 
   - type: web
     name: fiores-web

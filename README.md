@@ -68,6 +68,9 @@ Vite publica la interfaz en `http://127.0.0.1:5173` y reenvía `/api` al backend
 `VITE_API_URL=/api` mantiene este comportamiento. Para un API en otro host,
 define `VITE_API_ORIGIN`, por ejemplo `https://api.ejemplo.com`; la aplicación
 añade `/api` automáticamente.
+El archivo `frontend/.env.production` define una URL pública de respaldo para
+producción; Render configura `VITE_API_ORIGIN` dinámicamente y esa variable
+tiene prioridad durante el build.
 
 Validaciones del frontend:
 
@@ -163,14 +166,17 @@ Para desplegar:
 3. Antes de aplicar el Blueprint, revisa los planes y precios vigentes de los
    servicios y la base de datos en Render. Esta configuración declara recursos
    de producción y aplicarla puede generar cargos.
-4. Aplica el Blueprint. Render genera `DJANGO_SECRET_KEY`, enlaza `DATABASE_URL`
+4. Antes de aplicar el Blueprint, proporciona contraseñas seguras para las tres
+   variables `CAFETERIA_SEED_*_PASSWORD` que Render solicita. Se usan para
+   crear las cuentas de prueba y no tienen valores predeterminados.
+5. Aplica el Blueprint. Render genera `DJANGO_SECRET_KEY`, enlaza `DATABASE_URL`
    y configura `VITE_API_ORIGIN` con el hostname público del API.
-5. El build del backend ejecuta `collectstatic`; WhiteNoise sirve los archivos
-   estáticos de Django con compresión y nombres versionados. Las migraciones se
-   aplican antes del inicio del servicio mediante `preDeployCommand`.
-6. El frontend se sirve por el CDN de Render. La regla de rewrite permite que
+6. `build.sh build` instala dependencias y ejecuta `collectstatic`. Antes de
+   iniciar el servicio, `build.sh deploy` aplica migraciones y carga categorías,
+   productos y cuentas mediante `cargar_datos_prueba`.
+7. El frontend se sirve por el CDN de Render. La regla de rewrite permite que
    rutas SPA como `/cliente` y `/encargado` carguen `index.html`.
-7. El backend restringe CORS al sitio `https://fiores-web.onrender.com` y añade
+8. El backend restringe CORS al sitio `https://fiores-web.onrender.com` y añade
    el hostname de Render a `ALLOWED_HOSTS`. Si cambias los nombres o dominios de
    los servicios, actualiza esos orígenes en `render.yaml` y vuelve a desplegar.
 
@@ -184,15 +190,17 @@ Para crear un administrador, usa el Shell del servicio backend:
 python manage.py createsuperuser
 ```
 
-Para cuentas de cliente/encargado de prueba, carga credenciales temporales como
-variables privadas del servicio, ejecuta `python manage.py cargar_datos_prueba`
-una vez y elimina esas variables después. No actives el comando de seed en cada
-despliegue de producción.
+El comando de seed se ejecuta en cada predeploy y es idempotente: crea los
+registros que falten sin sobrescribir los existentes. La primera ejecución
+requiere las tres contraseñas privadas del Blueprint. Este flujo crea datos y
+cuentas de demostración en la base conectada; no uses el seed automático si
+quieres un catálogo vacío o no deseas esas cuentas en producción.
 
 ## Despliegue y operación
 
-- Las migraciones forman parte del `preDeployCommand`; no se ejecutan durante
-  el build del frontend.
+- El script separa la fase de build (`bash build.sh build`) de la fase de
+  predeploy (`bash build.sh deploy`) para que migraciones y carga de datos
+  ocurran cuando el servicio puede acceder a PostgreSQL.
 - Los archivos de React son independientes de los estáticos del admin Django:
   Render Static Site publica `frontend/dist` y WhiteNoise sirve `STATIC_ROOT`.
 - Si en el futuro se permiten imágenes u otros archivos subidos por usuarios,
