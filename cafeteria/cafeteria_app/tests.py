@@ -1,8 +1,12 @@
+import os
 from datetime import timedelta
 from decimal import Decimal
+from io import StringIO
+from unittest.mock import patch
 
 from django.contrib.auth.models import Group, User
 from django.core.exceptions import ValidationError
+from django.core.management import call_command, CommandError
 from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.utils import timezone
@@ -358,3 +362,53 @@ class PedidoApiTests(APITestCase):
         self.assertEqual(Pedido.objects.count(), 0)
         self.assertEqual(Product.objects.get(pk=self.product.pk).stock, 1)
         self.assertEqual(Product.objects.get(pk=self.otro_producto.pk).stock, 20)
+
+
+class CargarDatosPruebaCommandTests(TestCase):
+    passwords = {
+        'CAFETERIA_SEED_ENCARGADO_PASSWORD': 'test-encargado-password',
+        'CAFETERIA_SEED_CLIENTE1_PASSWORD': 'test-cliente1-password',
+        'CAFETERIA_SEED_CLIENTE2_PASSWORD': 'test-cliente2-password',
+    }
+
+    def test_command_is_repeatable_and_creates_expected_seed_data(self):
+        output = StringIO()
+        with patch.dict(os.environ, self.passwords):
+            call_command('cargar_datos_prueba', stdout=output)
+
+            self.assertEqual(Category.objects.count(), 4)
+            self.assertEqual(Product.objects.count(), 20)
+            self.assertEqual(User.objects.count(), 3)
+
+            manager = User.objects.get(username='encargado_prueba')
+            self.assertTrue(manager.groups.filter(name='encargado').exists())
+            self.assertTrue(
+                manager.check_password(
+                    self.passwords['CAFETERIA_SEED_ENCARGADO_PASSWORD']
+                )
+            )
+
+            out_of_stock = Product.objects.get(code='CAF-004')
+            self.assertEqual(out_of_stock.stock, 0)
+            self.assertFalse(out_of_stock.is_available)
+            self.assertEqual(Product.objects.get(code='CAF-015').stock, 0)
+
+            out_of_stock.stock = 3
+            out_of_stock.save(update_fields=['stock'])
+            call_command('cargar_datos_prueba', stdout=output)
+
+        self.assertEqual(Category.objects.count(), 4)
+        self.assertEqual(Product.objects.count(), 20)
+        self.assertEqual(User.objects.count(), 3)
+        self.assertEqual(Product.objects.get(code='CAF-004').stock, 3)
+        self.assertNotIn('test-encargado-password', output.getvalue())
+
+    def test_command_requires_passwords_before_creating_users_or_catalog(self):
+        empty_passwords = {name: '' for name in self.passwords}
+        with patch.dict(os.environ, empty_passwords):
+            with self.assertRaises(CommandError):
+                call_command('cargar_datos_prueba', stdout=StringIO())
+
+        self.assertEqual(Category.objects.count(), 0)
+        self.assertEqual(Product.objects.count(), 0)
+        self.assertEqual(User.objects.count(), 0)
