@@ -36,12 +36,6 @@ services:
         value: "True"
       - key: DJANGO_HSTS_SECONDS
         value: "31536000"
-      - key: CAFETERIA_SEED_ENCARGADO_PASSWORD
-        sync: false
-      - key: CAFETERIA_SEED_CLIENTE1_PASSWORD
-        sync: false
-      - key: CAFETERIA_SEED_CLIENTE2_PASSWORD
-        sync: false
 
   - type: web
     name: fiores-web

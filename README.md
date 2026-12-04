@@ -137,19 +137,16 @@ llamados exactamente `cliente` y `encargado`.
 
 ## Datos de prueba
 
-El comando `cargar_datos_prueba` crea categorías, productos y cuentas de
-encargado/cliente de manera idempotente. No incluye contraseñas predeterminadas.
-Para ejecutarlo localmente, define contraseñas de prueba únicamente en tu
-terminal y luego ejecuta:
+El comando `cargar_datos_prueba` crea categorías, productos y las cuentas de
+prueba `encargado_prueba`, `cliente1_prueba` y `cliente2_prueba`. Sus usuarios
+y contraseñas están definidos directamente en el archivo del comando.
+Ejecuta:
 
 ```powershell
-$env:CAFETERIA_SEED_ENCARGADO_PASSWORD = 'una-clave-local-segura'
-$env:CAFETERIA_SEED_CLIENTE1_PASSWORD = 'otra-clave-local-segura'
-$env:CAFETERIA_SEED_CLIENTE2_PASSWORD = 'otra-clave-local-segura'
 python manage.py cargar_datos_prueba
 ```
 
-No reutilices esas claves en producción ni las escribas en archivos versionados.
+Estas credenciales son solo para desarrollo y pruebas.
 
 ## Producción en Render
 
@@ -166,17 +163,14 @@ Para desplegar:
 3. Antes de aplicar el Blueprint, revisa los planes y precios vigentes de los
    servicios y la base de datos en Render. Esta configuración declara recursos
    de producción y aplicarla puede generar cargos.
-4. Antes de aplicar el Blueprint, proporciona contraseñas seguras para las tres
-   variables `CAFETERIA_SEED_*_PASSWORD` que Render solicita. Se usan para
-   crear las cuentas de prueba y no tienen valores predeterminados.
-5. Aplica el Blueprint. Render genera `DJANGO_SECRET_KEY`, enlaza `DATABASE_URL`
+4. Aplica el Blueprint. Render genera `DJANGO_SECRET_KEY`, enlaza `DATABASE_URL`
    y configura `VITE_API_ORIGIN` con el hostname público del API.
-6. `build.sh build` instala dependencias y ejecuta `collectstatic`. Antes de
+5. `build.sh build` instala dependencias y ejecuta `collectstatic`. Antes de
    iniciar el servicio, `build.sh deploy` aplica migraciones y carga categorías,
    productos y cuentas mediante `cargar_datos_prueba`.
-7. El frontend se sirve por el CDN de Render. La regla de rewrite permite que
+6. El frontend se sirve por el CDN de Render. La regla de rewrite permite que
    rutas SPA como `/cliente` y `/encargado` carguen `index.html`.
-8. El backend restringe CORS al sitio `https://fiores-web.onrender.com` y añade
+7. El backend restringe CORS al sitio `https://fiores-web.onrender.com` y añade
    el hostname de Render a `ALLOWED_HOSTS`. Si cambias los nombres o dominios de
    los servicios, actualiza esos orígenes en `render.yaml` y vuelve a desplegar.
 

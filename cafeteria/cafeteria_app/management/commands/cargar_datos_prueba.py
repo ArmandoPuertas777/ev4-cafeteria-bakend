@@ -1,9 +1,8 @@
 from decimal import Decimal
 
-from decouple import config
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
-from django.core.management.base import BaseCommand, CommandError
+from django.core.management.base import BaseCommand
 from django.db import transaction
 
 from cafeteria_app.models import Category, Product
@@ -40,9 +39,9 @@ PRODUCTS = (
 )
 
 SEED_USERS = (
-    ('encargado_prueba', 'encargado@fiores.test', 'encargado', 'CAFETERIA_SEED_ENCARGADO_PASSWORD'),
-    ('cliente1_prueba', 'cliente1@fiores.test', 'cliente', 'CAFETERIA_SEED_CLIENTE1_PASSWORD'),
-    ('cliente2_prueba', 'cliente2@fiores.test', 'cliente', 'CAFETERIA_SEED_CLIENTE2_PASSWORD'),
+    ('encargado_prueba', 'encargado@fiores.test', 'encargado', '123123'),
+    ('cliente1_prueba', 'cliente1@fiores.test', 'cliente', 'asdasd'),
+    ('cliente2_prueba', 'cliente2@fiores.test', 'cliente', 'ñau123'),
 )
 
 
@@ -51,25 +50,6 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         user_model = get_user_model()
-        existing_users = set(
-            user_model.objects.filter(
-                username__in=[user[0] for user in SEED_USERS]
-            ).values_list('username', flat=True)
-        )
-        passwords = {
-            env_name: config(env_name, default='')
-            for _, _, _, env_name in SEED_USERS
-        }
-        missing_passwords = [
-            env_name
-            for username, _, _, env_name in SEED_USERS
-            if username not in existing_users and not passwords[env_name]
-        ]
-        if missing_passwords:
-            raise CommandError(
-                'Define estas variables de entorno para crear los usuarios: '
-                + ', '.join(missing_passwords)
-            )
 
         with transaction.atomic():
             categories = {}
@@ -93,14 +73,13 @@ class Command(BaseCommand):
                     },
                 )
 
-            for username, email, role, env_name in SEED_USERS:
-                user, created = user_model.objects.get_or_create(
+            for username, email, role, password in SEED_USERS:
+                user, _ = user_model.objects.get_or_create(
                     username=username,
                     defaults={'email': email, 'is_staff': False},
                 )
-                if created:
-                    user.set_password(passwords[env_name])
-                    user.save(update_fields=['password'])
+                user.set_password(password)
+                user.save(update_fields=['password'])
 
                 group, _ = Group.objects.get_or_create(name=role)
                 user.groups.add(group)
