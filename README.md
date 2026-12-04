@@ -4,6 +4,11 @@ Aplicación para administrar el catálogo y los pedidos de una cafetería. El
 repositorio contiene una API REST en Django y una interfaz React/Vite para
 clientes y encargados.
 
+## URLs publicadas
+
+- **Frontend (React/Vite):** https://cafeteria-frontend-uxqg.onrender.com
+- **Backend (API REST):** https://ev4-cafeteria-bakend.onrender.com/api/
+
 ## Componentes
 
 - `cafeteria/`: Django REST Framework, SimpleJWT, modelos, validaciones y
@@ -12,7 +17,7 @@ clientes y encargados.
   pedidos y panel de administración.
 - `render.yaml`: Blueprint de Render para el API, PostgreSQL y el sitio estático
   del frontend.
-- `bitacora_IA.md`: registro del uso de IA, solicitudes y correcciones.
+- `BITACORA_IA.md`: registro del uso de IA, solicitudes y correcciones.
 
 ## Requisitos
 
@@ -69,8 +74,8 @@ Vite publica la interfaz en `http://127.0.0.1:5173` y reenvía `/api` al backend
 define `VITE_API_ORIGIN`, por ejemplo `https://api.ejemplo.com`; la aplicación
 añade `/api` automáticamente.
 El archivo `frontend/.env.production` define una URL pública de respaldo para
-producción; Render configura `VITE_API_ORIGIN` dinámicamente y esa variable
-tiene prioridad durante el build.
+producción; Render configura `VITE_API_URL` / `VITE_API_ORIGIN` dinámicamente y
+esa variable tiene prioridad durante el build.
 
 Validaciones del frontend:
 
@@ -92,11 +97,15 @@ Variables principales:
 | Variable | Propósito |
 | --- | --- |
 | `DJANGO_SECRET_KEY` | Clave secreta de Django. Debe ser única y privada. |
-| `DJANGO_DEBUG` | Activa/desactiva el modo debug. Desactivado en Render. |
-| `DJANGO_ALLOWED_HOSTS` | Hosts permitidos; Render añade su hostname asignado. |
+| `DJANGO_DEBUG` | Activa/desactiva el modo debug. Desactivado (`False`) en Render. |
+| `DJANGO_ALLOWED_HOSTS` | Hosts permitidos; incluye `ev4-cafeteria-bakend.onrender.com`. |
 | `DATABASE_URL` | Conexión PostgreSQL; se usa sobre la configuración `DB_*`. |
-| `CORS_ALLOWED_ORIGINS` | Orígenes web autorizados para consumir el API. |
+| `CORS_ALLOWED_ORIGINS` | Orígenes web autorizados (`https://cafeteria-frontend-uxqg.onrender.com`). |
 | `CSRF_TRUSTED_ORIGINS` | Orígenes confiables para protección CSRF. |
+| `CAFETERIA_SEED_ENCARGADO_PASSWORD` | Contraseña inicial para la cuenta `encargado_prueba`. |
+| `CAFETERIA_SEED_CLIENTE1_PASSWORD` | Contraseña inicial para la cuenta `cliente1_prueba`. |
+| `CAFETERIA_SEED_CLIENTE2_PASSWORD` | Contraseña inicial para la cuenta `cliente2_prueba`. |
+| `VITE_API_URL` | URL base del API consumida por el frontend en producción. |
 | `DJANGO_SECURE_SSL_REDIRECT` | Redirige HTTP a HTTPS en producción. |
 | `DJANGO_HSTS_SECONDS` | Duración de HSTS; Render Blueprint configura un año. |
 | `DJANGO_EMAIL_*` | Backend y opciones SMTP; configura credenciales privadas si se habilitan correos. |
@@ -138,63 +147,44 @@ llamados exactamente `cliente` y `encargado`.
 ## Datos de prueba
 
 El comando `cargar_datos_prueba` crea categorías, productos y las cuentas de
-prueba `encargado_prueba`, `cliente1_prueba` y `cliente2_prueba`. Sus usuarios
-y contraseñas están definidos directamente en el archivo del comando.
+prueba `encargado_prueba`, `cliente1_prueba` y `cliente2_prueba` tomando sus
+contraseñas desde las variables de entorno `CAFETERIA_SEED_*_PASSWORD`.
 Ejecuta:
 
 ```powershell
 python manage.py cargar_datos_prueba
 ```
 
-Estas credenciales son solo para desarrollo y pruebas.
+Credenciales configuradas para pruebas en producción y desarrollo:
+
+| Rol | Usuario | Contraseña |
+| --- | --- | --- |
+| Encargado | `encargado_prueba` | `[CONTRASEÑA_ENCARGADO]` |
+| Cliente 1 | `cliente1_prueba` | `[CONTRASEÑA_CLIENTE1]` |
+| Cliente 2 | `cliente2_prueba` | `[CONTRASEÑA_CLIENTE2]` |
 
 ## Producción en Render
 
-El archivo `render.yaml` define:
+El proyecto está desplegado en Render con tres recursos activos:
 
-1. PostgreSQL administrado en Oregon.
-2. El API Django con Gunicorn y WhiteNoise.
-3. Un sitio estático que compila y publica React/Vite.
+1. Base de datos PostgreSQL administrada.
+2. Web Service del API Django (`ev4-cafeteria-bakend`) con Gunicorn y WhiteNoise.
+3. Static Site que compila y publica React/Vite (`cafeteria-frontend-uxqg`).
 
-Para desplegar:
+Configuración aplicada en Render:
 
-1. Sube el repositorio a GitHub y conéctalo desde Render.
-2. Crea un **Blueprint** a partir de `render.yaml`.
-3. Antes de aplicar el Blueprint, revisa los planes y precios vigentes de los
-   servicios y la base de datos en Render. Esta configuración declara recursos
-   de producción y aplicarla puede generar cargos.
-4. Aplica el Blueprint. Render genera `DJANGO_SECRET_KEY`, enlaza `DATABASE_URL`
-   y configura `VITE_API_ORIGIN` con el hostname público del API.
-5. `build.sh build` instala dependencias y ejecuta `collectstatic`. Antes de
-   iniciar el servicio, `build.sh deploy` aplica migraciones y carga categorías,
-   productos y cuentas mediante `cargar_datos_prueba`.
-6. El frontend se sirve por el CDN de Render. La regla de rewrite permite que
-   rutas SPA como `/cliente` y `/encargado` carguen `index.html`.
-7. El backend restringe CORS al sitio `https://fiores-web.onrender.com` y añade
-   el hostname de Render a `ALLOWED_HOSTS`. Si cambias los nombres o dominios de
-   los servicios, actualiza esos orígenes en `render.yaml` y vuelve a desplegar.
+1. El servicio backend utiliza `cafeteria` como *Root Directory*, ejecuta `pip install -r requirements.txt && python manage.py collectstatic --no-input && python manage.py migrate && python manage.py cargar_datos_prueba` en el *Build Command* e inicia con `gunicorn cafeteria.wsgi:application`.
+2. Las variables sensibles (`DJANGO_SECRET_KEY`, `DATABASE_URL`, `DJANGO_ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS` y `CAFETERIA_SEED_*_PASSWORD`) están configuradas en el panel *Environment* de Render con `DJANGO_DEBUG=False`.
+3. El frontend se sirve por el CDN de Render apuntando a `https://ev4-cafeteria-bakend.onrender.com/api/`, con regla de rewrite para que rutas SPA como `/cliente` y `/encargado` carguen `index.html`.
+4. Si cambias los nombres o dominios de los servicios, actualiza `CORS_ALLOWED_ORIGINS` en el backend y `VITE_API_URL` en el frontend y vuelve a desplegar.
 
-El API recibe solicitudes por HTTPS y configura la confianza del proxy de
-Render para detectar el protocolo original. No se ha aplicado el Blueprint ni
-creado infraestructura en Render desde este repositorio.
-
-Para crear un administrador, usa el Shell del servicio backend:
-
-```sh
-python manage.py createsuperuser
-```
-
-El comando de seed se ejecuta en cada predeploy y es idempotente: crea los
-registros que falten sin sobrescribir los existentes. La primera ejecución
-requiere las tres contraseñas privadas del Blueprint. Este flujo crea datos y
-cuentas de demostración en la base conectada; no uses el seed automático si
-quieres un catálogo vacío o no deseas esas cuentas en producción.
+El comando de seed es idempotente: crea los registros que falten sin sobrescribir
+los existentes. Este flujo crea datos y cuentas de demostración en la base
+conectada; no uses el seed automático si quieres un catálogo vacío o no deseas
+esas cuentas en producción.
 
 ## Despliegue y operación
 
-- El script separa la fase de build (`bash build.sh build`) de la fase de
-  predeploy (`bash build.sh deploy`) para que migraciones y carga de datos
-  ocurran cuando el servicio puede acceder a PostgreSQL.
 - Los archivos de React son independientes de los estáticos del admin Django:
   Render Static Site publica `frontend/dist` y WhiteNoise sirve `STATIC_ROOT`.
 - Si en el futuro se permiten imágenes u otros archivos subidos por usuarios,
@@ -203,12 +193,16 @@ quieres un catálogo vacío o no deseas esas cuentas en producción.
 - Los tokens JWT del frontend se guardan en `sessionStorage`. Mantén las
   dependencias y políticas de seguridad del frontend actualizadas y evita
   insertar contenido no confiable como HTML.
-- En producción Django selecciona SMTP. El Blueprint no provee un servicio de
-  correo: configura host, puerto, usuario, contraseña y TLS como variables
-  privadas en Render antes de habilitar envíos.
+- En producción Django selecciona SMTP: configura host, puerto, usuario,
+  contraseña y TLS como variables privadas en Render antes de habilitar envíos.
 
 ## Registro del proyecto
 
-Consulta [bitacora_IA.md](./bitacora_IA.md) para el historial de solicitudes,
+Consulta [BITACORA_IA.md](./BITACORA_IA.md) para el historial de solicitudes,
 el uso de IA, las decisiones de implementación y los errores revisados y
 corregidos.
+````[cite: 3, 10, 20]
+
+Antes de subir este cambio a GitHub, asegúrate de:
+1. Reemplazar `[CONTRASEÑA_ENCARGADO]`, `[CONTRASEÑA_CLIENTE1]` y `[CONTRASEÑA_CLIENTE2]` por las claves reales de prueba[cite: 3].
+2. Confirmar que el archivo de tu bitácora en la raíz del proyecto se llame exactamente `BITACORA_IA.md` (con `BITACORA` en mayúsculas, igual que en el enlace del final)[cite: 3].
