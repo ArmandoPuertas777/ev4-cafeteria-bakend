@@ -7,6 +7,14 @@ def es_encargado(user):
     )
 
 
+def es_barista(user):
+    return user.is_authenticated and user.groups.filter(name='barista').exists()
+
+
+def es_encargado_o_barista(user):
+    return es_encargado(user) or es_barista(user)
+
+
 def es_cliente(user):
     return user.is_authenticated and user.groups.filter(name='cliente').exists()
 
@@ -24,17 +32,17 @@ class PedidoAccessPermission(BasePermission):
             return False
 
         if view.action in ('list', 'retrieve'):
-            return es_cliente(request.user) or es_encargado(request.user)
+            return es_cliente(request.user) or es_encargado_o_barista(request.user)
         if view.action == 'create':
             return es_cliente(request.user)
         if view.action == 'avanzar_estado':
-            return es_encargado(request.user)
+            return es_encargado_o_barista(request.user)
         if view.action == 'cancelar':
-            return es_cliente(request.user) or es_encargado(request.user)
+            return es_cliente(request.user) or es_encargado_o_barista(request.user)
         return False
 
     def has_object_permission(self, request, view, obj):
-        if es_encargado(request.user):
+        if es_encargado_o_barista(request.user):
             return True
 
         return (
@@ -46,4 +54,4 @@ class PedidoAccessPermission(BasePermission):
 
 class DetallePedidoAccessPermission(BasePermission):
     def has_permission(self, request, view):
-        return es_cliente(request.user) or es_encargado(request.user)
+        return es_cliente(request.user) or es_encargado_o_barista(request.user)

@@ -83,7 +83,7 @@ class ApiTests(APITestCase):
             password='test-password',
             email='barista@example.com',
         )
-        self.group = Group.objects.create(name='Baristas')
+        self.group, _ = Group.objects.get_or_create(name='barista')
         self.user.groups.add(self.group)
 
     def test_jwt_login_refresh_and_current_user_roles(self):
@@ -112,7 +112,7 @@ class ApiTests(APITestCase):
 
         self.assertEqual(me_response.status_code, status.HTTP_200_OK)
         self.assertEqual(me_response.data['username'], 'barista')
-        self.assertEqual(me_response.data['roles'], ['Baristas'])
+        self.assertEqual(me_response.data['roles'], ['barista'])
 
     def test_api_resources_require_authentication(self):
         self.assertEqual(
@@ -174,6 +174,7 @@ class PedidoApiTests(APITestCase):
     def setUp(self):
         self.cliente_group, _ = Group.objects.get_or_create(name='cliente')
         self.encargado_group, _ = Group.objects.get_or_create(name='encargado')
+        self.barista_group, _ = Group.objects.get_or_create(name='barista')
         self.cliente = User.objects.create_user(
             username='cliente1',
             password='test-password',
@@ -189,6 +190,11 @@ class PedidoApiTests(APITestCase):
             password='test-password',
         )
         self.encargado.groups.add(self.encargado_group)
+        self.barista = User.objects.create_user(
+            username='barista1',
+            password='test-password',
+        )
+        self.barista.groups.add(self.barista_group)
         self.category = Category.objects.create(name='Café')
         self.product = Product.objects.create(
             code='CAF-010',
@@ -295,6 +301,53 @@ class PedidoApiTests(APITestCase):
         )
         self.assertEqual(cancel_response.status_code, status.HTTP_400_BAD_REQUEST)
 
+    def test_barista_ve_y_gestiona_todos_los_pedidos_sin_poder_crearlos(self):
+        primer_pedido = self.crear_pedido()
+        otro_pedido = self.crear_pedido(
+            cliente=self.otro_cliente,
+            detalles=[{'producto': self.otro_producto.pk, 'cantidad': 1}],
+        )
+        self.assertEqual(primer_pedido.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(otro_pedido.status_code, status.HTTP_201_CREATED)
+
+        self.client.force_authenticate(user=self.barista)
+        self.assertEqual(
+            self.client.get('/api/pedidos/').data['count'],
+            2,
+        )
+        self.assertEqual(
+            self.client.get('/api/detalles-pedido/').data['count'],
+            2,
+        )
+        self.assertEqual(
+            self.client.get(
+                f"/api/pedidos/{primer_pedido.data['id']}/"
+            ).status_code,
+            status.HTTP_200_OK,
+        )
+        create_response = self.client.post(
+            '/api/pedidos/',
+            {
+                'fecha_retiro': self.fecha_retiro_valida(),
+                'detalles': [{'producto': self.product.pk, 'cantidad': 1}],
+            },
+            format='json',
+        )
+        self.assertEqual(create_response.status_code, status.HTTP_403_FORBIDDEN)
+
+        avanzar = self.client.post(
+            f"/api/pedidos/{primer_pedido.data['id']}/avanzar-estado/"
+        )
+        self.assertEqual(avanzar.status_code, status.HTTP_200_OK)
+        self.assertEqual(avanzar.data['estado'], Pedido.Estado.EN_PREPARACION)
+
+        cancelar = self.client.post(
+            f"/api/pedidos/{otro_pedido.data['id']}/cancelar/"
+        )
+        self.assertEqual(cancelar.status_code, status.HTTP_200_OK)
+        self.assertEqual(cancelar.data['estado'], Pedido.Estado.CANCELADO)
+        self.assertEqual(Product.objects.get(pk=self.otro_producto.pk).stock, 20)
+
     def test_cliente_puede_leer_catalogo_pero_no_modificarlo(self):
         self.client.force_authenticate(user=self.cliente)
 
@@ -308,6 +361,69 @@ class PedidoApiTests(APITestCase):
             format='json',
         )
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(Product.objects.get(pk=self.product.pk).stock, 20)
+
+    def test_barista_solo_puede_leer_el_catalogo(self):
+        self.client.force_authenticate(user=self.barista)
+        category = Category.objects.create(name='Té')
+        category_payload = {'name': 'Nueva categoría', 'description': ''}
+        product_payload = {
+            'code': 'CAF-012',
+            'name': 'Té',
+            'price': '500.00',
+            'stock': 1,
+            'category': category.pk,
+            'is_available': True,
+        }
+
+        self.assertEqual(
+            self.client.get('/api/categories/').status_code,
+            status.HTTP_200_OK,
+        )
+        self.assertEqual(
+            self.client.get('/api/products/').status_code,
+            status.HTTP_200_OK,
+        )
+        self.assertEqual(
+            self.client.post(
+                '/api/categories/',
+                category_payload,
+                format='json',
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.patch(
+                f'/api/categories/{category.pk}/',
+                {'name': 'Editada'},
+                format='json',
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.delete(f'/api/categories/{category.pk}/').status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.post(
+                '/api/products/',
+                product_payload,
+                format='json',
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.patch(
+                f'/api/products/{self.product.pk}/',
+                {'stock': 100},
+                format='json',
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.delete(f'/api/products/{self.product.pk}/').status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
         self.assertEqual(Product.objects.get(pk=self.product.pk).stock, 20)
 
     def test_pedido_rechaza_horario_anticipacion_cantidad_y_stock_invalidos(self):
@@ -367,6 +483,7 @@ class CargarDatosPruebaCommandTests(TestCase):
         'encargado_prueba': '123123',
         'cliente1_prueba': 'asdasd',
         'cliente2_prueba': 'ñau123',
+        'barista_prueba': '321321',
     }
 
     def test_command_is_repeatable_and_creates_expected_seed_data(self):
@@ -375,7 +492,7 @@ class CargarDatosPruebaCommandTests(TestCase):
 
         self.assertEqual(Category.objects.count(), 4)
         self.assertEqual(Product.objects.count(), 20)
-        self.assertEqual(User.objects.count(), 3)
+        self.assertEqual(User.objects.count(), 4)
 
         manager = User.objects.get(username='encargado_prueba')
         self.assertTrue(manager.groups.filter(name='encargado').exists())
@@ -387,6 +504,9 @@ class CargarDatosPruebaCommandTests(TestCase):
         for username in ('cliente1_prueba', 'cliente2_prueba'):
             user = User.objects.get(username=username)
             self.assertTrue(user.check_password(self.passwords[username]))
+        barista = User.objects.get(username='barista_prueba')
+        self.assertTrue(barista.groups.filter(name='barista').exists())
+        self.assertTrue(barista.check_password(self.passwords['barista_prueba']))
 
         out_of_stock = Product.objects.get(code='CAF-004')
         self.assertEqual(out_of_stock.stock, 0)
@@ -402,7 +522,7 @@ class CargarDatosPruebaCommandTests(TestCase):
 
         self.assertEqual(Category.objects.count(), 4)
         self.assertEqual(Product.objects.count(), 20)
-        self.assertEqual(User.objects.count(), 3)
+        self.assertEqual(User.objects.count(), 4)
         self.assertEqual(Product.objects.get(code='CAF-004').stock, 3)
         manager.refresh_from_db()
         self.assertTrue(manager.check_password(self.passwords['encargado_prueba']))

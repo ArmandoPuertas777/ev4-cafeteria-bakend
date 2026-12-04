@@ -5,7 +5,7 @@ from django.db import migrations
 def create_order_role_groups(apps, schema_editor):
     group_model = apps.get_model('auth', 'Group')
     database = schema_editor.connection.alias
-    for name in ('cliente', 'encargado'):
+    for name in ('cliente', 'encargado', 'barista'):
         group_model.objects.using(database).get_or_create(name=name)
 
 

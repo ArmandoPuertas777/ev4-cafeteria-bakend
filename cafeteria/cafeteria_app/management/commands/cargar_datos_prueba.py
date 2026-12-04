@@ -42,6 +42,7 @@ SEED_USERS = (
     ('encargado_prueba', 'encargado@fiores.test', 'encargado', '123123'),
     ('cliente1_prueba', 'cliente1@fiores.test', 'cliente', 'asdasd'),
     ('cliente2_prueba', 'cliente2@fiores.test', 'cliente', 'ñau123'),
+    ('barista_prueba', 'barista@fiores.test', 'barista', '321321'),
 )
 
 
@@ -87,6 +88,6 @@ class Command(BaseCommand):
         self.stdout.write(
             self.style.SUCCESS(
                 'Datos de prueba listos: 4 categorías, 20 productos, '
-                '1 encargado y 2 clientes.'
+                '1 encargado, 2 clientes y 1 barista.'
             )
         )

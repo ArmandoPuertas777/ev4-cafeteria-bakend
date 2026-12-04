@@ -10,7 +10,7 @@ from .permissions import (
     DetallePedidoAccessPermission,
     EncargadoOrReadOnly,
     PedidoAccessPermission,
-    es_encargado,
+    es_encargado_o_barista,
 )
 from .serializers import (
     CategorySerializer,
@@ -56,7 +56,7 @@ class PedidoViewSet(
             .prefetch_related('detalles__producto')
             .order_by('-creado_en')
         )
-        if es_encargado(self.request.user):
+        if es_encargado_o_barista(self.request.user):
             return queryset
         return queryset.filter(cliente=self.request.user)
 
@@ -117,6 +117,6 @@ class DetallePedidoViewSet(viewsets.ReadOnlyModelViewSet):
             'pedido',
             'producto',
         ).order_by('id')
-        if es_encargado(self.request.user):
+        if es_encargado_o_barista(self.request.user):
             return queryset
         return queryset.filter(pedido__cliente=self.request.user)
